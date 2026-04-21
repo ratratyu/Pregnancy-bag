@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>最強走佬袋互動清單 (2025/26 公立醫院適用)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* Chart Container Styling 
+        Crucial for managing Chart.js dimensions within Tailwind layout 
+        */
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 240px; /* Constrain width for a tidy donut chart */
+            margin-left: auto;
+            margin-right: auto;
+            height: 240px; /* Base height */
+            max-height: 280px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 260px;
+            }
+        }
+
+        /* Custom Checkbox Container Styles for smooth interaction */
+        .check-card {
+            transition: all 0.2s ease-in-out;
+        }
+        .custom-checkbox:checked + .check-card {
+            background-color: #f8fafc; /* slate-50 */
+            border-color: #14b8a6; /* teal-500 */
+            opacity: 0.75;
+            box-shadow: none;
+        }
+        .custom-checkbox:checked + .check-card .item-title {
+            text-decoration: line-through;
+            color: #9ca3af; /* gray-400 */
+        }
+        .custom-checkbox:checked + .check-card .item-icon {
+            filter: grayscale(100%);
+            opacity: 0.5;
+        }
+        
+        /* Hide default checkbox visually but keep it functional */
+        .custom-checkbox {
+            position: absolute;
+            opacity: 0;
+            cursor: pointer;
+            height: 0;
+            width: 0;
+        }
+
+        /* Custom Scrollbar for better aesthetics */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="bg-stone-50 text-stone-800 font-sans antialiased min-h-screen">
+
+    <!-- Chosen Palette: Warm Neutrals (Stone) with Calming Teal and Amber Accents -->
+    
+    <!-- Application Structure Plan: 
+    This SPA transforms a static checklist into a "Packing Dashboard".
+    Structure:
+    1. Left Column (Dashboard/Navigation): Provides an immediate overview of packing progress using a Donut chart. This gives users a sense of accomplishment. It also houses category filters to break the daunting list into manageable chunks, and displays the "pro-tips".
+    2. Right Column (Interactive Checklist): The core functional area. Users can check off items, which dynamically updates the progress chart and local state. Each item card clearly separates the 'what' (title/qty) from the 'why' (notes), improving readability compared to a dense markdown table. 
+    Why this structure? Expecting mothers are often overwhelmed. A gamified, chunked, and visually calming dashboard reduces cognitive load and turns a chore into a satisfying process.
+    -->
+
+    <!-- Visualization & Content Choices: 
+    1. Overall Progress -> Goal: Inform & Motivate -> Viz: Donut Chart (Chart.js) -> Interaction: Updates instantly as items are checked. -> Justification: Visualizing progress reduces anxiety. Chart.js used for smooth animation.
+    2. Checklist Items -> Goal: Organize & Track -> Presentation: Interactive Cards -> Interaction: Click to toggle packed status. -> Justification: Cards provide better touch targets and spacing than standard tables.
+    3. Categories -> Goal: Organize -> Presentation: Sidebar Navigation -> Interaction: Click to filter the main list. -> Justification: Allows users to focus on one logical packing step at a time (e.g., just 'Baby Items').
+    -->
+
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. Exclusively using Unicode emojis and CSS shapes. -->
+
+    <div class="max-w-6xl mx-auto px-4 py-8 md:py-12 flex flex-col md:flex-row gap-8 h-full">
+        
+        <!-- Sidebar / Dashboard Summary -->
+        <aside class="w-full md:w-1/3 flex flex-col gap-6">
+            
+            <!-- Overview Card -->
+            <div class="bg-white rounded-3xl shadow-sm border border-stone-200 p-6 flex flex-col items-center text-center">
+                <div class="w-16 h-16 bg-teal-100 rounded-full flex items-center justify-center text-3xl mb-4">
+                    🏥
+                </div>
+                <h1 class="text-2xl font-bold text-stone-800 mb-2">我的走佬袋進度</h1>
+                <p class="text-sm text-stone-500 mb-6 px-2">
+                    本儀表板整合了多位媽媽的實戰經驗。這個區域讓你一眼掌握整體準備進度，減輕臨盆前的壓力。點擊下方分類開始執袋！
+                </p>
+                
+                <!-- Chart Container -->
+                <div class="chart-container">
+                    <canvas id="progressChart"></canvas>
+                </div>
+                
+                <div class="mt-4 flex flex-col items-center">
+                    <span class="text-3xl font-extrabold text-teal-600" id="totalPercentage">0%</span>
+                    <span class="text-sm font-medium text-stone-400 mt-1" id="totalCountText">已準備 0 / 0 項</span>
+                </div>
+            </div>
+
+            <!-- Navigation Categories -->
+            <div class="bg-white rounded-3xl shadow-sm border border-stone-200 p-4">
+                <h3 class="text-sm font-bold text-stone-400 uppercase tracking-wider mb-3 px-2">物資分類導航</h3>
+                <nav id="categoryNav" class="flex flex-col gap-1">
+                    <!-- JS will populate categories here -->
+                </nav>
+            </div>
+
+            <!-- Pro Tips -->
+            <div class="bg-amber-50 rounded-3xl p-6 border border-amber-100 shadow-sm relative overflow-hidden">
+                <div class="absolute -right-4 -top-4 text-6xl opacity-10">💡</div>
+                <h3 class="font-bold text-amber-800 flex items-center gap-2 mb-3">
+                    <span>💡</span> 實戰小提醒
+                </h3>
+                <ul class="text-sm text-amber-700 space-y-2">
+                    <li>• 建議分裝為「<b>產房袋</b>」(即時用) 及「<b>住院袋</b>」(放置病房)。</li>
+                    <li>• 貴重物品儘量隨身，或使用小型密碼鎖鎖在醫院儲物櫃。</li>
+                    <li>• 建議在懷孕 <b>34-36週</b> 前完成準備，以防突發情況。</li>
+                </ul>
+            </div>
+
+        </aside>
+
+        <!-- Main Content Area: Checklist -->
+        <main class="w-full md:w-2/3 flex flex-col">
+            
+            <div class="mb-6">
+                <h2 id="currentCategoryTitle" class="text-3xl font-bold text-stone-800 mb-2">全部物資</h2>
+                <p class="text-stone-500" id="categoryDescription">
+                    這裡詳細列出了你需要準備的所有物品。你可以點擊每個項目來標記為「已放入袋中」。清晰的備註幫助你了解每樣物品的真實用途。
+                </p>
+            </div>
+
+            <!-- Filter Tabs (Mobile friendly horizontal scroll) -->
+            <div class="flex items-center justify-between border-b-2 border-stone-100 pb-3 mb-6">
+                <span class="font-semibold text-stone-600" id="listStatusText">待準備清單</span>
+                <div class="bg-stone-100 rounded-full p-1 flex gap-1">
+                    <button id="filterAll" class="px-4 py-1.5 rounded-full text-sm font-medium bg-white shadow-sm text-stone-800 transition-colors">全部</button>
+                    <button id="filterPending" class="px-4 py-1.5 rounded-full text-sm font-medium text-stone-500 hover:bg-stone-200 transition-colors">未完成</button>
+                </div>
+            </div>
+
+            <!-- Checklist Container -->
+            <div id="checklistContainer" class="flex flex-col gap-3 pb-12">
+                <!-- JS will populate checklist items here -->
+            </div>
+
+        </main>
+
+    </div>
+
+    <script>
+        // --- 1. Data Storage ---
+        // Extracted directly from the Source Report (Ultimate_Hospital_Bag_Checklist.md)
+        const bagData = [
+            // 一、 重要文件與電子產品
+            { id: 1, category: "重要文件與電子產品", icon: "📁", item: "準爸媽身份證", qty: "原件及副本", note: "入院登記必須；爸爸副本備用。" },
+            { id: 2, category: "重要文件與電子產品", icon: "📄", item: "產前檢查記錄 (黃紙)", qty: "1 份", note: "入院「通行證」，記錄所有產檢數據。" },
+            { id: 3, category: "重要文件與電子產品", icon: "📝", item: "分娩計劃書", qty: "1 份", note: "記錄對減痛、陪產及剪臍帶的意願。" },
+            { id: 4, category: "重要文件與電子產品", icon: "📱", item: "手提電話", qty: "1 部", note: "建議預先安裝 HA Go App 方便電子支付。" },
+            { id: 5, category: "重要文件與電子產品", icon: "🔋", item: "行動電源 (奶媽)", qty: "1-2 個", note: "醫院插座有限且位置可能不便。" },
+            { id: 6, category: "重要文件與電子產品", icon: "🔌", item: "充電線", qty: "1 條", note: "建議選擇較長的線材。" },
+            { id: 7, category: "重要文件與電子產品", icon: "🎧", item: "耳機 / 眼罩", qty: "1 套", note: "休息及放鬆心情必備，隔絕病房噪音與強光。" },
+            
+            // 二、 產後衞生與傷口護理
+            { id: 8, category: "產後衞生與傷口護理", icon: "🩸", item: "產婦衞生巾 (扣式/黏貼)", qty: "2-3 包", note: "建議備有「扣式」供生產當下使用，「黏貼式」供產後病房使用。" },
+            { id: 9, category: "產後衞生與傷口護理", icon: "🩲", item: "孕婦網褲 / 舊內褲", qty: "5-6 條", note: "具彈性、即棄，不用擔心惡露弄髒清洗問題。" },
+            { id: 10, category: "產後衞生與傷口護理", icon: "🧴", item: "生理沖洗瓶 (陰道沖洗器)", qty: "1 個", note: "順產媽咪必備，用於每次如廁後沖洗傷口，保持衞生。" },
+            { id: 11, category: "產後衞生與傷口護理", icon: "🚽", item: "即棄座廁墊", qty: "1-2 包", note: "Helane 大力推薦，醫院如廁更安心、順暢。" },
+            { id: 12, category: "產後衞生與傷口護理", icon: "🩳", item: "一次性內褲 / 安睡褲", qty: "4-5 條", note: "針對惡露量大或開刀媽咪，包圍感更佳。" },
+            { id: 13, category: "產後衞生與傷口護理", icon: "🛏️", item: "床墊 (產墊)", qty: "1 包 (10片)", note: "防止惡露滲漏弄髒醫院床單。" },
+            { id: 14, category: "產後衞生與傷口護理", icon: "🧻", item: "女性專用濕紙巾", qty: "1 包", note: "保持私處清潔並去除異味。" },
+            
+            // 三、 個人洗漱與生活用品
+            { id: 15, category: "個人洗漱與生活用品", icon: "🤧", item: "抽裝紙巾", qty: "2-4 包", note: "病床通常不提供，隨手抹手抹口非常方便。" },
+            { id: 16, category: "個人洗漱與生活用品", icon: "🩴", item: "防滑拖鞋", qty: "1 雙", note: "安全重點：產後虛弱，鞋底必須防滑，避免滑倒。" },
+            { id: 17, category: "個人洗漱與生活用品", icon: "🪥", item: "洗漱套裝", qty: "1 套", note: "牙刷、牙膏、洗面奶、梳子、橡筋（紮頭用）。" },
+            { id: 18, category: "個人洗漱與生活用品", icon: "🪣", item: "小盆子", qty: "1-2 個", note: "用於洗臉或順產後的傷口浸浴。" },
+            { id: 19, category: "個人洗漱與生活用品", icon: "🧖‍♀️", item: "浴巾 / 面巾", qty: "各 1 條", note: "擦身與清潔使用。" },
+            { id: 20, category: "個人洗漱與生活用品", icon: "💄", item: "潤唇膏 / 護膚品", qty: "1 套", note: "醫院空調極乾燥，聞氣生產也會令嘴唇乾裂。" },
+            { id: 21, category: "個人洗漱與生活用品", icon: "😷", item: "酒精搓手液 / 口罩", qty: "適量", note: "基本防疫，保護自己與寶寶。" },
+            { id: 22, category: "個人洗漱與生活用品", icon: "🗑️", item: "污衣袋", qty: "1 個", note: "存放換下來的舊衣物讓家人帶走。" },
+
+            // 四、 飲食與體力補充
+            { id: 23, category: "飲食與體力補充", icon: "🍵", item: "炒米茶包", qty: "6-10 包", note: "暖身、補氣血、代茶飲用。" },
+            { id: 24, category: "飲食與體力補充", icon: "🫙", item: "保溫壺", qty: "1 個", note: "盛裝熱水或沖泡炒米茶。" },
+            { id: 25, category: "飲食與體力補充", icon: "☕", item: "有蓋杯子", qty: "1 個", note: "確保衞生。" },
+            { id: 26, category: "飲食與體力補充", icon: "🍴", item: "餐具 (匙羹/叉)", qty: "1 套", note: "家人送餐或吃醫院餐時使用，附小瓶洗潔精。" },
+            { id: 27, category: "飲食與體力補充", icon: "🍬", item: "葡萄糖 / 小零食", qty: "適量", note: "產房待產時補充體力之用。" },
+
+            // 五、 寶寶用品 (住院期間用)
+            { id: 28, category: "寶寶用品 (住院用)", icon: "🍼", item: "初生尿片 (NB / 0號)", qty: "1 包", note: "建議選 3.5kg 以下適用型號，防止漏尿。" },
+            { id: 29, category: "寶寶用品 (住院用)", icon: "🧽", item: "純水濕紙巾", qty: "1 包", note: "溫和清潔，不含酒精及香料。" },
+            { id: 30, category: "寶寶用品 (住院用)", icon: "☁️", item: "乾棉花球 / 棉花片", qty: "1 包", note: "代替紗巾，抹臉抹身，用完即棄更衞生。" },
+            { id: 31, category: "寶寶用品 (住院用)", icon: "🧸", item: "包被 (薄/厚各一)", qty: "2 張", note: "應對病房氣溫變化。" },
+            { id: 32, category: "寶寶用品 (住院用)", icon: "🧴", item: "尿疹膏", qty: "1 支", note: "預防紅屁股。" },
+
+            // 六、 出院衣物 (家人出院當天帶)
+            { id: 33, category: "出院衣物", icon: "👗", item: "媽媽出院服", qty: "1 套", note: "建議 連身長裙（易穿脫）及 長襪/帽子/圍巾（防風保暖）。" },
+            { id: 34, category: "出院衣物", icon: "👶", item: "寶寶出院服", qty: "1 套", note: "和尚袍、夾衣、手套、帽及包被。" }
+        ];
+
+        // --- 2. State Management ---
+        const state = {
+            activeCategory: "全部",
+            filterMode: "all", // "all" or "pending"
+            packedItems: new Set() // Store IDs of checked items
+        };
+
+        // Extract unique categories
+        const categories = ["全部", ...new Set(bagData.map(item => item.category))];
+
+        // Icons for categories
+        const catIcons = {
+            "全部": "🎒",
+            "重要文件與電子產品": "📁",
+            "產後衞生與傷口護理": "🩸",
+            "個人洗漱與生活用品": "🪥",
+            "飲食與體力補充": "🥣",
+            "寶寶用品 (住院用)": "🍼",
+            "出院衣物": "🧥"
+        };
+
+        // --- 3. DOM Elements ---
+        const navContainer = document.getElementById('categoryNav');
+        const checklistContainer = document.getElementById('checklistContainer');
+        const currentCategoryTitle = document.getElementById('currentCategoryTitle');
+        const totalPercentage = document.getElementById('totalPercentage');
+        const totalCountText = document.getElementById('totalCountText');
+        const filterAllBtn = document.getElementById('filterAll');
+        const filterPendingBtn = document.getElementById('filterPending');
+        
+        let progressChartInstance = null;
+
+        // --- 4. Initialization & Rendering Functions ---
+
+        function init() {
+            renderNav();
+            renderChecklist();
+            initChart();
+            updateDashboard();
+            setupEventListeners();
+        }
+
+        function renderNav() {
+            navContainer.innerHTML = categories.map(cat => `
+                <button data-cat="${cat}" class="nav-btn w-full flex items-center justify-between px-4 py-3 rounded-2xl text-left transition-all ${state.activeCategory === cat ? 'bg-teal-50 text-teal-700 font-bold' : 'text-stone-600 hover:bg-stone-50 hover:text-stone-900'}">
+                    <div class="flex items-center gap-3">
+                        <span class="text-xl">${catIcons[cat]}</span>
+                        <span>${cat}</span>
+                    </div>
+                    ${cat !== "全部" ? `<span class="text-xs py-1 px-2 rounded-full ${state.activeCategory === cat ? 'bg-teal-200 text-teal-800' : 'bg-stone-100 text-stone-500'}">${bagData.filter(i => i.category === cat).length}</span>` : ''}
+                </button>
+            `).join('');
+
+            // Add click events to newly created nav buttons
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    state.activeCategory = e.currentTarget.dataset.cat;
+                    renderNav(); // Re-render to update active styling
+                    renderChecklist();
+                });
+            });
+        }
+
+        function renderChecklist() {
+            // Filter data based on category and status
+            let filteredData = bagData;
+            
+            if (state.activeCategory !== "全部") {
+                filteredData = filteredData.filter(item => item.category === state.activeCategory);
+                currentCategoryTitle.innerText = state.activeCategory;
+            } else {
+                currentCategoryTitle.innerText = "全部物資清單";
+            }
+
+            if (state.filterMode === "pending") {
+                filteredData = filteredData.filter(item => !state.packedItems.has(item.id));
+            }
+
+            if (filteredData.length === 0) {
+                checklistContainer.innerHTML = `
+                    <div class="text-center py-12 text-stone-400 bg-stone-50 rounded-2xl border border-dashed border-stone-200">
+                        <div class="text-4xl mb-2">🎉</div>
+                        <p>此分類下的物品已全部準備完畢！</p>
+                    </div>
+                `;
+                return;
+            }
+
+            checklistContainer.innerHTML = filteredData.map(item => {
+                const isChecked = state.packedItems.has(item.id);
+                return `
+                <label class="relative cursor-pointer group">
+                    <input type="checkbox" class="custom-checkbox" data-id="${item.id}" ${isChecked ? 'checked' : ''}>
+                    <div class="check-card bg-white border border-stone-200 rounded-2xl p-4 flex gap-4 items-start hover:border-teal-300 hover:shadow-sm">
+                        <!-- Check icon representation -->
+                        <div class="flex-shrink-0 mt-1 w-6 h-6 rounded-full border-2 flex items-center justify-center transition-colors ${isChecked ? 'bg-teal-500 border-teal-500 text-white' : 'border-stone-300 bg-stone-50 group-hover:border-teal-400'}">
+                            ${isChecked ? '✓' : ''}
+                        </div>
+                        
+                        <div class="flex-grow">
+                            <div class="flex justify-between items-start mb-1 gap-2">
+                                <h4 class="font-bold text-stone-800 text-lg item-title flex items-center gap-2">
+                                    <span class="item-icon">${item.icon}</span> 
+                                    ${item.item}
+                                </h4>
+                                <span class="whitespace-nowrap text-xs font-bold text-teal-700 bg-teal-50 px-2.5 py-1 rounded-md border border-teal-100">
+                                    ${item.qty}
+                                </span>
+                            </div>
+                            <p class="text-sm text-stone-500 leading-relaxed">${item.note}</p>
+                            ${state.activeCategory === "全部" ? `<span class="inline-block mt-2 text-[11px] px-2 py-0.5 rounded-full bg-stone-100 text-stone-500">${item.category}</span>` : ''}
+                        </div>
+                    </div>
+                </label>
+            `}).join('');
+
+            // Attach event listeners to new checkboxes
+            document.querySelectorAll('.custom-checkbox').forEach(cb => {
+                cb.addEventListener('change', (e) => {
+                    const id = parseInt(e.target.dataset.id);
+                    if (e.target.checked) {
+                        state.packedItems.add(id);
+                    } else {
+                        state.packedItems.delete(id);
+                    }
+                    updateDashboard();
+                    
+                    // If viewing 'pending', remove item instantly with slight delay for visual feedback
+                    if (state.filterMode === "pending") {
+                        setTimeout(renderChecklist, 300);
+                    }
+                });
+            });
+        }
+
+        // --- 5. Chart.js Implementation ---
+        function initChart() {
+            const ctx = document.getElementById('progressChart').getContext('2d');
+            
+            progressChartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['已放入袋', '待準備'],
+                    datasets: [{
+                        data: [0, bagData.length],
+                        backgroundColor: [
+                            '#14b8a6', // Teal-500 for packed
+                            '#f5f5f4'  // Stone-100 for empty
+                        ],
+                        borderWidth: 0,
+                        hoverOffset: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false, // CRITICAL for filling the custom container
+                    cutout: '75%', // Make it a thin ring
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return ` ${context.label}: ${context.raw} 項`;
+                                }
+                            },
+                            backgroundColor: 'rgba(28, 25, 23, 0.9)',
+                            padding: 12,
+                            cornerRadius: 8,
+                            titleFont: { size: 14 },
+                            bodyFont: { size: 14 }
+                        }
+                    },
+                    animation: { animateScale: true, animateRotate: true }
+                }
+            });
+        }
+
+        function updateDashboard() {
+            const total = bagData.length;
+            const packed = state.packedItems.size;
+            const remaining = total - packed;
+            const percentage = Math.round((packed / total) * 100);
+
+            // Update Text
+            totalPercentage.innerText = `${percentage}%`;
+            totalCountText.innerText = `已準備 ${packed} / ${total} 項`;
+
+            // Update Chart Data
+            if (progressChartInstance) {
+                progressChartInstance.data.datasets[0].data = [packed, remaining];
+                
+                // Change color if 100%
+                if (packed === total) {
+                    progressChartInstance.data.datasets[0].backgroundColor = ['#10b981', '#f5f5f4']; // Emerald when done
+                } else {
+                    progressChartInstance.data.datasets[0].backgroundColor = ['#14b8a6', '#f5f5f4']; // Default Teal
+                }
+                
+                progressChartInstance.update();
+            }
+        }
+
+        function setupEventListeners() {
+            filterAllBtn.addEventListener('click', () => {
+                state.filterMode = "all";
+                filterAllBtn.classList.replace('text-stone-500', 'text-stone-800');
+                filterAllBtn.classList.replace('hover:bg-stone-200', 'bg-white');
+                filterAllBtn.classList.add('shadow-sm');
+                
+                filterPendingBtn.classList.replace('text-stone-800', 'text-stone-500');
+                filterPendingBtn.classList.replace('bg-white', 'hover:bg-stone-200');
+                filterPendingBtn.classList.remove('shadow-sm');
+                renderChecklist();
+            });
+
+            filterPendingBtn.addEventListener('click', () => {
+                state.filterMode = "pending";
+                filterPendingBtn.classList.replace('text-stone-500', 'text-stone-800');
+                filterPendingBtn.classList.replace('hover:bg-stone-200', 'bg-white');
+                filterPendingBtn.classList.add('shadow-sm');
+                
+                filterAllBtn.classList.replace('text-stone-800', 'text-stone-500');
+                filterAllBtn.classList.replace('bg-white', 'hover:bg-stone-200');
+                filterAllBtn.classList.remove('shadow-sm');
+                renderChecklist();
+            });
+        }
+
+        // Run application
+        document.addEventListener('DOMContentLoaded', init);
+
+    </script>
+</body>
+</html>
